@@ -1289,35 +1289,52 @@
         }
       };
       // 중간과 수행 반영률을 제외한 나머지를 기말에 배정한다.
-      function requiredScore(m, x, p, y, target, cut) {
-        const final = +(100 - x - y).toFixed(8),
-          base = (m * x + p * y) / 100;
-        const goal = Math.max(target, cut);
-        if (final < 0)
-          return "반영률 합계가 100%를 넘어요. 중간과 수행 반영률을 확인하세요.";
-        const info =
-          "적용 목표 " +
-          goal +
-          "점 · 현재 반영 점수 " +
-          Number(base.toFixed(4)) +
-          "점";
-        if (base + 1e-10 >= goal)
+      // 소수점 둘째 자리까지 정수로 변환해 경계값에서 불필요하게 올림되는 것을 방지한다.
+      function requiredScore(m, x, p, y, target, weighted = false) {
+        const [mid, mw, perf, pw, goal] = [m, x, p, y, target].map((v) =>
+          Math.round(v * 100),
+        );
+        const fw = 10000 - mw - pw;
+        if (fw < 0) return "중간과 수행 반영률 합계가 100%를 넘어요.";
+        if (weighted && perf > pw)
           return (
-            "목표를 이미 충족했어요. 추가로 필요한 점수는 0점이에요.\n" + info
+            "반영된 수행 점수는 " +
+            pw / 100 +
+            "점 이하여야 해요. 100점 만점 점수라면 입력 방식을 바꿔 주세요."
           );
-        if (final === 0)
-          return "기말 반영률이 0%라 목표에 도달할 수 없어요.\n" + info;
-        if (base + final + 1e-10 < goal)
+        const a = mid * mw,
+          b = weighted ? perf * 10000 : perf * pw;
+        const missing = goal * 10000 - a - b;
+        const info =
+          "목표 총점 " +
+          goal / 100 +
+          "점 · 기말 반영률 " +
+          fw / 100 +
+          "%\n중간 " +
+          a / 1e6 +
+          "점 + 수행 " +
+          b / 1e6 +
+          "점 = " +
+          (a + b) / 1e6 +
+          "점";
+        if (!fw)
           return (
-            "기말 100점도 목표에 부족해요. 최대 총점 " +
-            Number((base + final).toFixed(4)) +
+            (missing <= 0
+              ? "기말 반영 없이 목표를 달성했어요."
+              : "기말 반영률이 0%라 목표에 도달할 수 없어요.") +
+            "\n" +
+            info
+          );
+        if (missing <= 0)
+          return "기말 최소 0점 · 이미 목표를 충족했어요.\n" + info;
+        if (missing > fw * 10000)
+          return (
+            "기말 100점으로도 목표에 부족해요. 최대 총점 " +
+            (a + b + fw * 10000) / 1e6 +
             "점\n" +
             info
           );
-        const need = Math.min(
-          100,
-          Math.ceil(((goal - base) * 10000) / final - 1e-8) / 100,
-        );
+        const need = Math.ceil(missing / fw) / 100;
         return (
           "기말 최소 " +
           need +
@@ -1330,34 +1347,49 @@
         );
       }
       $("exam").onclick = () => {
+        const defaults = { A: 90, B: 80, C: 70, D: 60, E: 40 };
         openBox(
           "성취도 계산기",
           `
- <p>각 점수는 100점 만점으로 입력하세요. 수행평가가 여러 개라면 합산 점수를 100점 기준으로 바꿔 주세요.</p>
  <div class="pairs">
- <label>중간 점수<input id="mid" required type="number" min="0" max="100" step="0.01" placeholder="예시 80"></label>
+ <label>중간 점수 (100점 만점)<input id="mid" required type="number" min="0" max="100" step="0.01" placeholder="예시 80"></label>
  <label>중간 반영률 (%)<input id="mw" required type="number" min="0" max="100" step="0.01" placeholder="예시 30"></label>
- <label>수행 점수<input id="perf" required type="number" min="0" max="100" step="0.01" placeholder="예시 95"></label>
+ </div>
+ <label>수행 점수 입력 방식<select id="basis"><option value="raw">100점 만점 기준</option><option value="weighted">이미 총점에 반영된 점수</option></select></label>
+ <div class="pairs">
+ <label><span id="perfLabel">수행 점수</span><input id="perf" required type="number" min="0" max="100" step="0.01" placeholder="예시 95"></label>
  <label>수행 반영률 (%)<input id="pwgt" required type="number" min="0" max="100" step="0.01" placeholder="예시 40"></label>
  </div>
  <p class="finalbar" id="finalWeight"></p>
  <div class="pairs">
- <label>목표 총점<input id="goal" required type="number" min="0" max="100" step="0.01" placeholder="예시 90"></label>
- <label>목표 성취도<select id="letter"><option value="">총점만 적용</option>${["A", "B", "C", "D", "E"].map((l) => "<option>" + l + "</option>").join("")}</select></label>
+ <label>목표 총점<input id="goal" type="number" min="0" max="100" step="0.01" placeholder="직접 입력"></label>
+ <label>목표 성취도<select id="letter"><option value="">총점만 적용</option>${Object.keys(
+   defaults,
+ )
+   .map((l) => "<option>" + l + "</option>")
+   .join("")}</select></label>
  </div>
- <label id="cutLabel">선택한 성취도의 최소 총점<input id="cut" type="number" min="0" max="100" step="0.01" required></label>
- <p id="criteria">기준점은 예시예요. 과목별 평가계획에 맞게 수정하세요. 목표 총점과 기준점 중 높은 점수를 적용해요.</p>
+ <p>직접 입력한 총점을 우선해요. 비워 두면 선택한 성취도의 예시 기준을 써요. 과목별 기준은 평가계획을 확인하세요.</p>
  <button>기말 필요 점수 계산</button> <button type="button" class="soft" id="reset">초기화</button>
- <output aria-live="polite"></output><p>계산하면 입력값이 저장돼요. 결과는 학기 총점 반올림 전 기준이며, 필요한 기말 점수는 소수 둘째 자리까지 올려 표시해요.</p>`,
+ <output aria-live="polite"></output><p>학기 총점 반올림 전 기준이에요. 필요한 기말 점수는 소수 둘째 자리까지 올려 표시해요.</p>`,
           () => {
-            const result = requiredScore(
-              ...["mid", "mw", "perf", "pwgt", "goal"].map(
-                (id) => +$(id).value,
-              ),
-              $("letter").value ? +$("cut").value : 0,
+            const values = ["mid", "mw", "perf", "pwgt"].map(
+              (id) => +$(id).value,
             );
-            f.querySelector("output").textContent = result;
-            if (+$("mw").value + +$("pwgt").value <= 100.000000001) {
+            const target =
+              $("goal").value === ""
+                ? defaults[$("letter").value]
+                : +$("goal").value;
+            const weighted = $("basis").value === "weighted";
+            f.querySelector("output").textContent = requiredScore(
+              ...values,
+              target,
+              weighted,
+            );
+            if (
+              Math.round((values[1] + values[3]) * 100) <= 10000 &&
+              (!weighted || values[2] <= values[3])
+            ) {
               data.exam = Object.fromEntries(
                 ids.map((id) => [id, $(id).value]),
               );
@@ -1365,13 +1397,20 @@
             }
           },
         );
-        const ids = ["mid", "mw", "perf", "pwgt", "goal", "letter", "cut"];
+        const ids = ["mid", "mw", "perf", "pwgt", "goal", "letter", "basis"];
         function updateWeight() {
-          const w = +(
-            100 -
-            Number($("mw").value) -
-            Number($("pwgt").value)
-          ).toFixed(8);
+          const w =
+            Math.round(
+              (100 - Number($("mw").value) - Number($("pwgt").value)) * 100,
+            ) / 100;
+          const weighted = $("basis").value === "weighted";
+          $("perfLabel").textContent = weighted
+            ? "수행 점수" +
+              ($("pwgt").value
+                ? " (" + Number($("pwgt").value) + "점 만점)"
+                : "")
+            : "수행 점수 (100점 만점)";
+          $("perf").placeholder = weighted ? "반영된 점수" : "예시 95";
           $("finalWeight").textContent =
             !$("mw").value || !$("pwgt").value
               ? "기말 반영률은 자동으로 계산돼요."
@@ -1379,17 +1418,22 @@
                 ? "반영률 합계가 100%를 넘어요."
                 : "기말 반영률 " + w + "%";
         }
-        function updateCut() {
+        function updateTarget() {
           const l = $("letter").value;
-          $("cut").disabled = !l;
-          $("cutLabel").hidden = $("criteria").hidden = !l;
-          $("cut").value = { A: 90, B: 80, C: 70, D: 60, E: 40 }[l] ?? "";
+          $("goal").required = !l;
+          $("goal").placeholder = l
+            ? l + " 기준 " + defaults[l] + "점"
+            : "직접 입력";
         }
-        for (const id of ids) $(id).value = data.exam?.[id] ?? "";
-        updateCut();
+        for (const id of ids)
+          $(id).value = data.exam?.[id] ?? (id === "basis" ? "raw" : "");
+        updateTarget();
         updateWeight();
-        if (data.exam && $("letter").value) $("cut").value = data.exam.cut;
-        $("letter").onchange = updateCut;
+        $("letter").onchange = updateTarget;
+        $("basis").onchange = () => {
+          $("perf").value = "";
+          updateWeight();
+        };
         $("mw").oninput = $("pwgt").oninput = updateWeight;
         $("reset").onclick = () => {
           data.exam = null;
