@@ -474,20 +474,6 @@
       #comparison span {
         font-size: 14px;
       }
-      #intervals {
-        width: 100%;
-        text-align: center;
-        font-size: 14px;
-        border-spacing: 0 4px;
-      }
-      #intervals td {
-        padding: 5px;
-      }
-      #intervals .chosen {
-        color: #1049a9;
-        background: #e6f0ff;
-        font-weight: 700;
-      }
       output {
         white-space: pre-line;
       }
@@ -709,7 +695,7 @@
         ><button id="convert">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M3 7H21L16 2M21 17H3L8 22" /></svg
-          >5등급 → 9등급 환산 <b>↗</b>
+          >5→9등급 평균 환산 <b>↗</b>
         </button>
       </section>
       <article id="schedule">
@@ -1145,71 +1131,76 @@
         val +
         '">';
 
-      // 석차 누적 비율 구간의 교집합을 구한다. 아래 경계는 제외하고 위 경계는 포함한다.
-      const five = [0, 10, 34, 66, 90, 100];
-      const nine = [4, 11, 23, 40, 60, 77, 89, 96, 100];
-      function gradeRange(g) {
-        const first = nine.findIndex((x) => x > five[g - 1]) + 1;
-        const last = nine.findIndex((x) => x >= five[g]) + 1;
-        return [first, last];
-      }
-      function percentileGrade(p) {
-        if (!(p > 0 && p <= 100)) return null;
-        return nine.findIndex((x) => x >= p) + 1;
-      }
-      function updateComparison() {
-        const g = Number($("fiveGrade").value);
-        const [lo, hi] = gradeRange(g);
-        const field = $("percent");
-        const p = Number(field.value);
-        let label = "9등급제 " + lo + "~" + hi + "등급";
-        let info =
-          "상위 " +
-          (g === 1 ? "" : five[g - 1] + "% 초과 ~ ") +
-          five[g] +
-          "% 이내";
-        if (field.value !== "" || field.validity.badInput) {
-          if (!percentileGrade(p)) label = "0 초과 100 이하로 입력하세요.";
-          else if (p <= five[g - 1] || p > five[g])
-            label = "선택한 등급과 비율이 달라요.";
-          else label = "9등급제 " + percentileGrade(p) + "등급 구간";
+      // 각 5등급 구간 안에서 석차가 고르게 분포한다고 가정한다.
+      const five = [0, 10, 34, 66, 90, 100],
+        nine = [0, 4, 11, 23, 40, 60, 77, 89, 96, 100];
+      const estimates = five.slice(1).map((end, i) => {
+        const start = five[i];
+        let sum = 0;
+        for (let g = 1; g < nine.length; g++) {
+          const width = Math.max(
+            0,
+            Math.min(end, nine[g]) - Math.max(start, nine[g - 1]),
+          );
+          sum += width * g;
         }
-        $("rangeText").textContent = label;
-        $("rangeNote").textContent = "5등급제 " + g + "등급 · " + info;
-        for (const tr of $("intervals").tBodies[0].rows)
-          tr.classList.toggle("chosen", tr.sectionRowIndex === g - 1);
+        return sum / (end - start);
+      });
+      // 평균만 주어졌을 때 인접한 두 정수 등급의 대표값을 선형 보간한다.
+      function estimatedNine(avg) {
+        if (!Number.isFinite(avg) || avg < 1 || avg > 5) return null;
+        const left = Math.floor(avg),
+          right = Math.ceil(avg);
+        return (
+          estimates[left - 1] +
+          (avg - left) * (estimates[right - 1] - estimates[left - 1])
+        );
+      }
+      function nineText(avg) {
+        return (
+          "약 " +
+          (Math.round((estimatedNine(avg) + 1e-10) * 100) / 100).toFixed(2) +
+          "등급"
+        );
       }
       $("convert").onclick = () => {
-        const rows = [1, 2, 3, 4, 5]
-          .map(
-            (g) =>
-              "<tr><td>" +
-              g +
-              "등급</td><td>" +
-              five[g] +
-              "%</td><td>" +
-              gradeRange(g).join("~") +
-              "등급</td></tr>",
-          )
-          .join("");
+        function showAverage() {
+          const input = $("average5"),
+            v = input.valueAsNumber;
+          const error = input.validity.badInput
+            ? "숫자를 입력하세요."
+            : input.value === ""
+              ? ""
+              : estimatedNine(v) === null
+                ? "1.00부터 5.00까지 입력하세요."
+                : "";
+          $("avgError").textContent = error;
+          $("comparison").hidden = !!error || input.value === "";
+          $("avgResult").textContent = $("comparison").hidden
+            ? ""
+            : nineText(v);
+        }
         openBox(
-          "5등급 → 9등급 환산",
+          "내신 평균등급 환산",
           `
- <p>과목별 석차등급을 선택하세요. 여러 과목의 평균은 내신 평균등급 메뉴에서 계산할 수 있어요.</p>
- <label>5등급제 과목 등급<select id="fiveGrade"><option value="1">1등급</option><option value="2" selected>2등급</option><option value="3">3등급</option><option value="4">4등급</option><option value="5">5등급</option></select></label>
- <label>상위 비율 (%) · 선택 사항<input id="percent" type="number" step="any" min="0" max="100" placeholder="예시 · 상위 15%라면 15"></label>
- <div id="comparison" aria-live="polite"><span id="rangeNote"></span><strong id="rangeText"></strong></div>
- <table id="intervals"><thead><tr><th>5등급제</th><th>누적 비율</th><th>9등급제</th></tr></thead><tbody>${rows}</tbody></table>
- <p>누적 비율을 비교한 참고용 결과예요. 인원 반올림과 동점자 처리에 따라 실제 석차등급과 다를 수 있어요. 대학별 공식 환산 점수와도 달라요.</p>
- <a href="https://www.ice.go.kr/upload/hakjeom/na/bbs_1573/2026/01/b0b8e621d2b0dc665eb45846f16c5252.pdf#page=43" target="_blank" rel="noopener">인천광역시교육청 등급 비율 자료 ↗</a>`,
-          updateComparison,
+ <label for="average5">5등급제 내신 평균등급</label>
+ <input id="average5" type="number" min="1" max="5" step="any" inputmode="decimal" placeholder="예시 2.50" required autofocus aria-describedby="avgError">
+ <p id="avgError" role="alert" style="color:#b12a39"></p>
+ <button>9등급제로 환산</button> <button type="button" class="soft" id="emptyAvg">초기화</button>
+ <div id="comparison" hidden aria-live="polite"><span>9등급제 예상 평균등급</span><strong id="avgResult"></strong></div>
+ <p>참고용 추정치예요. 같은 평균이라도 과목별 석차에 따라 달라지며 대학별 환산 점수와 다를 수 있어요.</p>
+ <details><summary style="cursor:pointer">계산 방법</summary>
+ <p>각 등급 안에서 석차가 고르게 분포한다고 가정하고, 9등급제 구간과 겹치는 인원 비율로 평균을 구해요. 예를 들어 5등급제 1등급은 40%가 기존 1등급, 60%가 2등급에 해당해 대표값은 1.60이에요.</p>
+ <p>소수 평균은 이웃한 두 등급의 대표값 사이에서 계산해요. 2.50은 2등급과 3등급 대표값의 중간이에요.</p>
+ <a href="https://www.ice.go.kr/upload/hakjeom/na/bbs_1574/2025/06/69fb914f0ab494bb23471c63128ac0a5.pdf#page=111" target="_blank" rel="noopener">인천광역시교육청 등급별 인원 분포 ↗</a></details>`,
+          showAverage,
         );
-        $("fiveGrade").onchange = () => {
-          $("percent").value = "";
-          updateComparison();
+        $("average5").oninput = showAverage;
+        $("emptyAvg").onclick = () => {
+          $("average5").value = "";
+          showAverage();
+          $("average5").focus();
         };
-        $("percent").oninput = updateComparison;
-        updateComparison();
       };
       $("grade").onclick = () => {
         openBox(
@@ -1217,20 +1208,13 @@
           '<label>등급제<select id="scale"><option value="5">5등급제</option><option value="9">9등급제</option></select></label><p>등급이 있는 과목만 입력하세요. 학점으로 가중평균해요.</p><div id="subjects"></div><button type="button" class="soft" id="plus">＋ 과목</button> <button>계산하기</button><output></output>',
           () => {
             let total = 0,
-              credits = 0,
-              low = 0,
-              high = 0;
+              credits = 0;
             for (const row of $("subjects").children) {
               const [, g, w] = row.children;
               const grade = Number(g.value),
                 weight = Number(w.value);
               total += grade * weight;
               credits += weight;
-              if ($("scale").value === "5") {
-                const [lo, hi] = gradeRange(grade);
-                low += lo * weight;
-                high += hi * weight;
-              }
             }
             let result = credits
               ? "평균 " +
@@ -1241,11 +1225,9 @@
               : "과목을 추가하세요.";
             if (credits && $("scale").value === "5") {
               result +=
-                "\n9등급제 참고 범위 " +
-                (low / credits).toFixed(2) +
-                "~" +
-                (high / credits).toFixed(2) +
-                "등급\n과목별 누적 비율 구간에 학점을 반영한 추정 범위입니다.";
+                "\n9등급제 예상 평균 " +
+                nineText(total / credits) +
+                "\n등급별 인원 분포를 이용한 참고용 추정치예요.";
             }
             f.querySelector("output").textContent = result;
             data.grades = {
