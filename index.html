@@ -765,7 +765,7 @@
         dateStyle: "full",
         timeZone: "UTC",
       });
-      // 기기 내 프로필. 저장소에는 암호문만 기록하고 잠금 해제 키는 메모리에만 둔다.
+      // 기기 내 프로필. 계정 자료와 로그인 유지 정보를 분리한다.
       const f = $("form"),
         modal = $("modal");
       const blank = () => ({ notes: [], room: "", grades: null, exam: null });
@@ -802,6 +802,197 @@
       };
       const unpack = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
       const random = (n) => pack(crypto.getRandomValues(new Uint8Array(n)));
+      // 비밀번호는 보관하지 않는다. 브라우저의 내보낼 수 없는 키로 로그인 정보를 감싼다.
+      // 선택하지 않은 경우 복원에 필요한 암호문은 해당 탭의 sessionStorage에만 있다.
+      const authSlot = "gusan-on.login.v1",
+        marker = authSlot + ".active";
+      const lifetime = 30 * 24 * 60 * 60 * 1000;
+      let alarm;
+      function deviceKey(action, entry) {
+        return new Promise((resolve, reject) => {
+          const req = indexedDB.open("gusan-on-login", 1);
+          req.onupgradeneeded = () => req.result.createObjectStore("keys");
+          req.onerror = req.onblocked = () => reject(Error("storage"));
+          req.onsuccess = () => {
+            const db = req.result;
+            const tx = db.transaction(
+              "keys",
+              action === "read" ? "readonly" : "readwrite",
+            );
+            const store = tx.objectStore("keys"),
+              get = store.get("current");
+            get.onsuccess = () => {
+              if (action === "write") store.put(entry, "current");
+              if (action === "remove" && get.result?.token === entry)
+                store.delete("current");
+            };
+            tx.oncomplete = () => {
+              db.close();
+              resolve(get.result);
+            };
+            tx.onabort = () => {
+              db.close();
+              reject(Error("storage"));
+            };
+          };
+        });
+      }
+      function invalidate(token) {
+        try {
+          sessionStorage.removeItem(authSlot);
+          if (token && localStorage.getItem(marker) === token) {
+            localStorage.removeItem(marker);
+            localStorage.removeItem(authSlot);
+          }
+        } catch {}
+        if (token) deviceKey("remove", token).catch(() => {});
+      }
+      function lock() {
+        clearTimeout(alarm);
+        session = null;
+        failed = false;
+        modal.close();
+        f.replaceChildren();
+        data = guest();
+        render();
+      }
+      function checkLogin() {
+        const account = session;
+        if (!account?.token) return;
+        clearTimeout(alarm);
+        try {
+          if (
+            localStorage.getItem(marker) !== account.token ||
+            !localStorage.getItem(prefix + account.id)
+          ) {
+            lock();
+            return;
+          }
+          if (account.until) {
+            const remaining = account.until - Date.now();
+            if (remaining <= 0) {
+              invalidate(account.token);
+              lock();
+              return;
+            }
+            alarm = setTimeout(checkLogin, Math.min(remaining, 2147483647));
+          }
+        } catch {
+          lock();
+        }
+      }
+      window.addEventListener("storage", checkLogin);
+      window.addEventListener("pageshow", checkLogin);
+      document.addEventListener("visibilitychange", checkLogin);
+      async function keepLogin(account, remember) {
+        const token = random(24),
+          until = remember ? Date.now() + lifetime : 0;
+        const storage = remember ? localStorage : sessionStorage;
+        const wrapKey = await crypto.subtle.generateKey(
+          { name: "AES-GCM", length: 256 },
+          false,
+          ["wrapKey", "unwrapKey"],
+        );
+        const iv = random(12);
+        const wrapped = pack(
+          new Uint8Array(
+            await crypto.subtle.wrapKey(
+              "raw",
+              account.key,
+              wrapKey,
+              params(token, iv),
+            ),
+          ),
+        );
+        // 로그인 직후부터는 원본 키를 내보낼 수 없도록 다시 불러온다.
+        account.key = await crypto.subtle.unwrapKey(
+          "raw",
+          unpack(wrapped),
+          wrapKey,
+          params(token, iv),
+          { name: "AES-GCM" },
+          false,
+          ["encrypt", "decrypt"],
+        );
+        await deviceKey("write", {
+          token,
+          until,
+          wrapKey,
+          id: account.id,
+          salt: account.salt,
+        });
+        localStorage.removeItem(authSlot);
+        sessionStorage.removeItem(authSlot);
+        localStorage.setItem(marker, token);
+        storage.setItem(authSlot, JSON.stringify({ token, iv, wrapped }));
+        account.token = token;
+        account.until = until;
+      }
+      async function restoreLogin() {
+        document.body.inert = true;
+        let token, store;
+        try {
+          token = localStorage.getItem(marker);
+          if (!token) return;
+          const persistent = localStorage.getItem(authSlot);
+          store = persistent ? localStorage : sessionStorage;
+          const raw = persistent || sessionStorage.getItem(authSlot);
+          if (!raw) return;
+          const ticket = JSON.parse(raw);
+          if (ticket.token !== token) {
+            store.removeItem(authSlot);
+            return;
+          }
+          const entry = await deviceKey("read");
+          if (!entry || entry.token !== token) return;
+          const { id, salt, until, wrapKey } = entry;
+          if (!!persistent !== !!until || (until && Date.now() >= until)) {
+            invalidate(token);
+            return;
+          }
+          const last = localStorage.getItem(prefix + id);
+          const record = JSON.parse(last);
+          if (!record || record.salt !== salt) {
+            invalidate(token);
+            return;
+          }
+          const key = await crypto.subtle.unwrapKey(
+            "raw",
+            unpack(ticket.wrapped),
+            wrapKey,
+            params(token, ticket.iv),
+            { name: "AES-GCM" },
+            false,
+            ["encrypt", "decrypt"],
+          );
+          const restored = JSON.parse(
+            dec.decode(
+              await crypto.subtle.decrypt(
+                params(id, record.iv),
+                key,
+                unpack(record.cipher),
+              ),
+            ),
+          );
+          if (
+            !Array.isArray(restored.notes) ||
+            localStorage.getItem(marker) !== token
+          )
+            return;
+          session = { id, salt, key, last, token, until };
+          data = restored;
+          checkLogin();
+        } catch {
+          try {
+            if (store && token === localStorage.getItem(marker))
+              store.removeItem(authSlot);
+          } catch {}
+        } finally {
+          document.body.inert = false;
+          render();
+        }
+      }
+
       async function keyFor(password, salt) {
         const seed = await crypto.subtle.importKey(
           "raw",
@@ -819,7 +1010,7 @@
           },
           seed,
           { name: "AES-GCM", length: 256 },
-          false,
+          true,
           ["encrypt", "decrypt"],
         );
       }
@@ -899,17 +1090,20 @@
         openBox(
           backup ? "백업 복원" : create ? "기기 계정 만들기" : "로그인",
           `
- <p>이 브라우저 전용 계정이에요. 탭을 새로 열면 다시 로그인하세요. 다른 기기에서는 백업 파일로 옮길 수 있어요.</p>
+ <p>기본 설정에서는 이 탭에서 새로고침해도 로그인이 유지돼요.</p>
  <label>별명<input id="nick" maxlength="20" required autocomplete="username" placeholder="실명 대신 별명"></label>
  <label>구산온 전용 비밀번호<input id="pw" type="password" required minlength="8" maxlength="128" autocomplete="${create ? "new-password" : "current-password"}" placeholder="8자 이상"></label>
  ${create ? '<label>비밀번호 확인<input id="repeat" type="password" required autocomplete="new-password"></label><p>학교 비밀번호는 쓰지 마세요. 비밀번호 분실 시 복구할 수 없어요.</p><label class="row"><input type="checkbox" id="bring">현재 일반 모드의 내 기록을 계정으로 이동</label>' : ""}
+ <label style="display:flex;align-items:center;gap:8px;font-weight:650"><input type="checkbox" id="remember" autocomplete="off" aria-describedby="keepInfo">로그인 상태 유지 (30일)</label>
+ <p id="keepInfo">개인 기기에서만 선택하세요. 같은 브라우저를 쓰는 사람이 내 기록을 볼 수 있어요. 공용 기기에서는 사용 후 꼭 로그아웃하세요.</p>
  <p id="error" role="alert"></p><button id="enter">${create ? "계정 만들기" : backup ? "복원하고 로그인" : "로그인"}</button>
  <button class="soft" type="button" id="switch">${create || backup ? "로그인으로" : "계정 만들기"}</button>
  ${create || backup ? "" : '<label class="file">암호화 백업 불러오기<input type="file" accept=".json" id="restore"></label>'}`,
           async () => {
             const id = $("nick").value.trim().normalize("NFC"),
               pw = $("pw").value,
-              bring = create && $("bring").checked;
+              bring = create && $("bring").checked,
+              remember = $("remember").checked;
             const button = $("enter"),
               error = $("error");
             if (!id || id === "guest-data") {
@@ -965,11 +1159,27 @@
                   localStorage.removeItem(k);
               }
               if (!modal.open || !button.isConnected) return;
+              try {
+                await keepLogin(account, remember);
+              } catch {
+                try {
+                  invalidate(localStorage.getItem(marker));
+                } catch {}
+              }
+              if (!modal.open || !button.isConnected) {
+                invalidate(account.token);
+                return;
+              }
               session = account;
               data = next;
               failed = false;
               modal.close();
               render();
+              checkLogin();
+              if (!account.token)
+                alert(
+                  "이 브라우저에서는 로그인 유지 정보를 저장하지 못했어요. 새로고침하면 다시 로그인해 주세요.",
+                );
             } catch {
               error.textContent = create
                 ? "저장할 수 없어요. 브라우저의 사이트 데이터 설정을 확인하세요."
@@ -1003,6 +1213,7 @@
           return;
         }
         await writing;
+        if (!session) return;
         openBox(
           "내 계정",
           '<p id="who"></p><p>브라우저 데이터를 지우면 계정도 삭제돼요. 다른 기기에서는 로그인 메뉴에서 백업을 불러오세요.</p><button id="download" type="button">암호화 백업 저장</button> <button class="soft">로그아웃</button>',
@@ -1012,14 +1223,18 @@
               !confirm("저장하지 못한 변경 사항이 사라져요. 로그아웃할까요?")
             )
               return;
-            session = null;
-            data = guest();
-            failed = false;
-            modal.close();
-            render();
+            invalidate(session.token);
+            lock();
           },
         );
-        $("who").textContent = session.id + " · 이 브라우저에 저장 중";
+        $("who").textContent =
+          session.id +
+          (session.until
+            ? " · 자동 로그인 만료 " +
+              new Date(session.until).toLocaleString("ko-KR")
+            : session.token
+              ? " · 이 탭에서만 로그인 유지"
+              : " · 로그인 유지 꺼짐");
         $("download").onclick = () => {
           const a = document.createElement("a");
           a.href = URL.createObjectURL(
@@ -1114,7 +1329,7 @@
         }
       }
       data = guest();
-      render();
+      restoreLogin();
       // 성적 계산기
       const num = (name, max, val = "", min = 0, step = "any") =>
         '<input type="number" aria-label="' +
