@@ -4,6 +4,12 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>구산온</title>
+    <script>
+      try {
+        if (localStorage.getItem("gusan.theme") === "dark")
+          document.documentElement.dataset.theme = "dark";
+      } catch {}
+    </script>
     <style>
       * {
         box-sizing: border-box;
@@ -935,6 +941,438 @@
           padding: 6px 8px;
         }
       }
+      :root {
+        --panel: white;
+        --text: #152746;
+        --sub: #526884;
+        --line: #d8e2f0;
+        --surface: #f4f7fd;
+        --link: #1957c5;
+        --hover: #deeaff;
+      }
+      #themeToggle {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0;
+        width: 37px;
+        height: 37px;
+        vertical-align: middle;
+        margin-right: 7px;
+        border: 1px solid var(--line);
+        color: var(--text);
+        background: var(--surface);
+      }
+      #themeToggle svg {
+        width: 20px;
+        height: 20px;
+        stroke: currentColor;
+        fill: none;
+        stroke-width: 1.8;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      html:not([data-theme="dark"]) .sun,
+      html[data-theme="dark"] .moon {
+        display: none;
+      }
+      #scores,
+      #schedule {
+        grid-column: 1/-1;
+      }
+      #scores .tools {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+      }
+      #schedule .calendarControls {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      #schedule #goToday,
+      #schedule #showAll {
+        font-size: 13px;
+        padding: 8px 11px;
+      }
+      #month {
+        min-width: 96px;
+        text-align: center;
+        font-variant-numeric: tabular-nums;
+      }
+      .calendarBody {
+        display: grid;
+        grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+      }
+      .calendarLeft,
+      .calendarRight {
+        padding: 20px;
+        min-width: 0;
+      }
+      .calendarRight {
+        border-left: 1px solid var(--line);
+        background: var(--surface);
+      }
+      .week,
+      #dates {
+        display: grid;
+        grid-template-columns: repeat(7, minmax(0, 1fr));
+        gap: 4px;
+      }
+      .week {
+        font-size: 13px;
+        text-align: center;
+        font-weight: 650;
+        margin-bottom: 7px;
+        color: var(--sub);
+      }
+      .week span:first-child {
+        color: #d34252;
+      }
+      .week span:last-child {
+        color: var(--link);
+      }
+      .dateCell {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        justify-content: center;
+        align-items: center;
+        color: var(--text);
+        border: 1px solid var(--line);
+        background: var(--panel);
+        border-radius: 10px;
+        padding: 5px 0;
+        font-weight: 550;
+        height: 49px;
+        font-variant-numeric: tabular-nums;
+      }
+      .dateCell:hover,
+      #themeToggle:hover {
+        background: var(--hover);
+      }
+      .dateCell[aria-current="date"] {
+        border-color: var(--link);
+        color: var(--link);
+        font-weight: 800;
+      }
+      .dateCell[aria-pressed="true"] {
+        color: var(--link);
+        background: var(--hover);
+        border-color: var(--link);
+        box-shadow: inset 0 0 0 1px var(--link);
+      }
+      .dateCell[aria-current="date"]::after {
+        content: "";
+        position: absolute;
+        top: 4px;
+        right: 4px;
+        background: var(--link);
+        width: 5px;
+        height: 5px;
+        border-radius: 50%;
+      }
+      .dots,
+      .legend,
+      .legend span,
+      .tag {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+      }
+      .dots {
+        height: 6px;
+        gap: 2px;
+      }
+      #schedule i {
+        width: 8px;
+        height: 8px;
+        display: inline-block;
+        margin: 0;
+        padding: 0;
+        border-radius: 50%;
+        cursor: inherit;
+        flex-shrink: 0;
+      }
+      #schedule .dots i {
+        width: 6px;
+        height: 6px;
+      }
+      #schedule .workDue {
+        background: #f14f61;
+      }
+      #schedule .personal {
+        background: #16ac7e;
+      }
+      #schedule .school {
+        background: #4084f5;
+      }
+      #schedule .exam {
+        background: #9958ed;
+      }
+      #schedule .mock {
+        background: #f18a18;
+      }
+      .legend {
+        flex-wrap: wrap;
+        gap: 6px 15px;
+        margin: 15px 0 5px;
+        font-size: 13px;
+        color: var(--text);
+      }
+      #schoolMsg,
+      .tag {
+        font-size: 12px;
+        color: var(--sub);
+      }
+      #schoolMsg .soft {
+        font-size: 12px;
+        padding: 3px 6px;
+      }
+      #selectedDay {
+        margin: 0;
+        font-size: 18px;
+      }
+      #agenda {
+        max-height: 290px;
+        overflow: auto;
+        margin: 14px 0;
+        scrollbar-width: thin;
+      }
+      #agenda .entry {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        padding: 11px 0;
+        overflow-wrap: anywhere;
+        border-top: 1px solid var(--line);
+      }
+      .entry p {
+        white-space: pre-wrap;
+      }
+      .entry b,
+      .entry s {
+        font-size: 15px;
+      }
+      #schedule .entry .soft,
+      .jump {
+        font-size: 13px;
+        padding: 7px 10px;
+        flex-shrink: 0;
+      }
+      .jump {
+        background: var(--hover);
+        color: var(--link);
+      }
+      #addEvent {
+        width: 100%;
+        padding: 12px;
+      }
+      @media (max-width: 970px) {
+        #scores .tools {
+          grid-template-columns: 1fr;
+        }
+      }
+      @media (max-width: 899px) {
+        .calendarBody {
+          display: block;
+        }
+        .calendarRight {
+          border: 0;
+          border-top: 1px solid var(--line);
+        }
+        .calendarLeft,
+        .calendarRight {
+          padding: 14px;
+        }
+        #schedule .calendarControls {
+          gap: 5px;
+        }
+        .dateCell {
+          height: 44px;
+        }
+        .legend {
+          font-size: 12px;
+          gap: 5px 11px;
+        }
+      }
+      @media (max-width: 460px) {
+        #schedule .calendarControls {
+          width: 100%;
+          justify-content: center;
+        }
+        #schedule #goToday {
+          margin-right: auto;
+        }
+        .dots {
+          gap: 1px;
+        }
+        #schedule .dots i {
+          width: 5px;
+          height: 5px;
+        }
+        .calendarLeft {
+          padding: 10px;
+        }
+        .dateCell {
+          border-radius: 8px;
+        }
+        .week,
+        #dates {
+          gap: 3px;
+        }
+        #themeToggle {
+          margin-right: 3px;
+          width: 32px;
+          height: 34px;
+        }
+        header nav {
+          gap: 3px;
+        }
+        header nav b {
+          gap: 3px;
+          font-size: 18px;
+        }
+        header nav b svg {
+          width: 31px;
+        }
+      }
+      @media (max-width: 355px) {
+        header nav {
+          padding-inline: 7px;
+        }
+        #room,
+        #account {
+          padding: 8px 6px;
+        }
+      }
+      html[data-theme="dark"] {
+        color-scheme: dark;
+        --panel: #172238;
+        --text: #edf3ff;
+        --sub: #b4c4de;
+        --line: #354861;
+        --surface: #101b2e;
+        --link: #95bcff;
+        --hover: #253e65;
+      }
+      html[data-theme="dark"] body {
+        background: #0a1221;
+        color: var(--text);
+        --ink: var(--text);
+      }
+      [data-theme="dark"] :is(header, .board article, dialog, dialog > .row) {
+        background: var(--panel);
+        color: var(--text);
+        border-color: var(--line);
+      }
+      [data-theme="dark"]
+        :is(
+          p,
+          footer,
+          a,
+          .board article > p,
+          #tasks .memo,
+          #tasks s,
+          #scores .tools em,
+          .mealTitle span,
+          .dishes span
+        ) {
+        color: var(--sub);
+      }
+      [data-theme="dark"]
+        :is(
+          .soft,
+          small,
+          #tasks .soft,
+          .finalbar,
+          output:not(:empty),
+          #comparison,
+          .tabs a:hover,
+          .tabs a.active
+        ) {
+        background: var(--hover);
+        color: var(--link);
+      }
+      [data-theme="dark"]
+        :is(.tabs a.active, .tabs a:hover, #comparison strong, .file) {
+        color: var(--link);
+      }
+      [data-theme="dark"]
+        :is(
+          input,
+          textarea,
+          select,
+          #tasks .item,
+          #scores .tools button,
+          .dishes > div,
+          #day
+        ) {
+        color: var(--text);
+        background: var(--surface);
+        border-color: var(--line);
+      }
+      [data-theme="dark"]
+        :is(.item, #tasks .memo, .board article > .row, #meal .item + .item) {
+        border-color: var(--line);
+      }
+      [data-theme="dark"] input::placeholder,
+      [data-theme="dark"] textarea::placeholder {
+        color: #96a9c4;
+      }
+      [data-theme="dark"] .board #work {
+        --accent: #a2c5ff;
+        --wash: #1e3557;
+      }
+      [data-theme="dark"] .board #lunch {
+        --accent: #81e4c5;
+        --wash: #133d39;
+      }
+      [data-theme="dark"] .board #scores {
+        --accent: #d3bdff;
+        --wash: #342954;
+      }
+      [data-theme="dark"] .board #schedule {
+        --accent: #ffc48d;
+        --wash: #443123;
+      }
+      [data-theme="dark"] #scores .tools button:hover {
+        background: #2c264a;
+      }
+      [data-theme="dark"] #scores .tools button svg {
+        background: #372f5e;
+        color: #cebaff;
+      }
+      [data-theme="dark"] #scores .tools button b {
+        color: #cebaff;
+      }
+      [data-theme="dark"] #schedule .soft {
+        background: var(--panel);
+        color: #ffd2a9;
+        border-color: #79593d;
+      }
+      [data-theme="dark"] :is(.mealTitle, small.done) {
+        color: #8de4ca;
+      }
+      [data-theme="dark"] small.done {
+        background: #154237;
+      }
+      [data-theme="dark"] small.urgent {
+        background: #522536;
+        color: #ffafba;
+      }
+      [data-theme="dark"] :is(#error, #avgError, .week span:first-child) {
+        color: #ff9cac !important;
+      }
+      [data-theme="dark"] dialog::backdrop {
+        background: #020712bb;
+      }
+      @media (max-width: 899px) {
+        [data-theme="dark"] .tabs {
+          background: var(--panel);
+          border-top: 1px solid var(--line);
+        }
+      }
     </style>
   </head>
   <body id="home">
@@ -957,7 +1395,16 @@
           >구산온</b
         >
         <div>
-          <button id="room" class="soft">학급 설정</button
+          <button id="themeToggle" aria-label="다크 모드" aria-pressed="false">
+            <svg class="moon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M21 13A9 9 0 1 1 11 3A8 8 0 0 0 21 13Z" /></svg
+            ><svg class="sun" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="4" />
+              <path
+                d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M19 5l-1.5 1.5m-11 11L5 19"
+              />
+            </svg></button
+          ><button id="room" class="soft">학급 설정</button
           ><button id="account">로그인</button>
         </div>
       </nav>
@@ -1049,16 +1496,40 @@
                 <path
                   d="M3 5H21V21H3Z M3 10H21 M8 3V7 M16 3V7 M8 15H9 M14 15H15"
                 /></svg
-              >학사일정
+              >통합 캘린더
             </h2>
-            <div>
+            <div class="calendarControls">
+              <button id="goToday" class="soft">오늘</button>
               <button class="soft" id="prev" aria-label="이전 달">‹</button>
-              <b id="month"></b>
+              <b id="month" aria-live="polite"></b>
               <button class="soft" id="next" aria-label="다음 달">›</button>
             </div>
           </div>
-          <p>나이스 · 학교 등록 일정</p>
-          <div id="events"></div>
+          <div class="calendarBody">
+            <div class="calendarLeft">
+              <div class="week">
+                <span>일</span><span>월</span><span>화</span><span>수</span
+                ><span>목</span><span>금</span><span>토</span>
+              </div>
+              <div id="dates" aria-label="날짜 선택"></div>
+              <div class="legend">
+                <span><i class="workDue"></i>수행평가</span
+                ><span><i class="school"></i>학교 행사</span
+                ><span><i class="personal"></i>개인 일정</span
+                ><span><i class="exam"></i>시험</span
+                ><span><i class="mock"></i>모의고사</span>
+              </div>
+              <p id="schoolMsg" role="status"></p>
+            </div>
+            <div class="calendarRight">
+              <div class="row">
+                <h3 id="selectedDay"></h3>
+                <button id="showAll" class="soft">월 전체</button>
+              </div>
+              <div id="agenda"></div>
+              <button id="addEvent">＋ 개인 일정 추가</button>
+            </div>
+          </div>
         </article>
       </section>
       <footer>
@@ -1096,7 +1567,7 @@
             <path
               d="M3 5H21V21H3Z M3 10H21 M8 3V7 M16 3V7 M8 15H9 M14 15H15"
             /></svg
-          >학사일정</a
+          >캘린더</a
         >
       </nav>
     </div>
@@ -1119,7 +1590,13 @@
       // 기기 내 프로필. 계정 자료와 로그인 유지 정보를 분리한다.
       const f = $("form"),
         modal = $("modal");
-      const blank = () => ({ notes: [], room: "", grades: null, exam: null });
+      const blank = () => ({
+        notes: [],
+        calendar: [],
+        room: "",
+        grades: null,
+        exam: null,
+      });
       let data = blank(),
         session = null,
         writing = Promise.resolve(),
@@ -1597,6 +2074,7 @@
         };
       };
       function render() {
+        paintCalendar();
         $("account").textContent = session ? "내 계정" : "로그인";
         $("room").textContent = data.room || "학급 설정";
         $("hint").textContent = session
@@ -1680,7 +2158,24 @@
         }
       }
       data = guest();
-      restoreLogin();
+      function syncTheme() {
+        const dark = document.documentElement.dataset.theme === "dark";
+        $("themeToggle").setAttribute("aria-pressed", String(dark));
+        $("themeToggle").title = dark
+          ? "라이트 모드로 전환"
+          : "다크 모드로 전환";
+      }
+      syncTheme();
+      $("themeToggle").onclick = () => {
+        const next =
+          document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+        document.documentElement.dataset.theme = next;
+        try {
+          localStorage.setItem("gusan.theme", next);
+        } catch {}
+        syncTheme();
+      };
+
       // 성적 계산기
       const num = (name, max, val = "", min = 0, step = "any") =>
         '<input type="number" aria-label="' +
@@ -2417,12 +2912,263 @@
         if (o) o.textContent = "";
       };
       // 경상남도 구산고등학교 공개 데이터 조회
-      let month = new Date(date.slice(0, 7) + "-01");
-      async function fetchSchool(food) {
-        let box = $(food ? "meal" : "events"),
-          api = food ? "mealServiceDietInfo" : "SchoolSchedule",
-          key = food ? "MLSV_YMD" : "AA_YMD",
-          d = food ? $("day").value : month.toISOString().slice(0, 7),
+      // 한국 날짜를 기준으로 하되 월 연산은 UTC로 통일한다.
+      let month = new Date(date.slice(0, 7) + "-01"),
+        selected = date,
+        schoolEvents = [],
+        requestId = 0,
+        wholeMonth = false;
+      const monthId = () => month.toISOString().slice(0, 7);
+      const labels = {
+        workDue: "수행평가",
+        school: "학교 행사",
+        personal: "개인 일정",
+        exam: "시험",
+        mock: "모의고사",
+      };
+      function eventType(name) {
+        if (/모의|학력평가|학력고사|수능/.test(name)) return "mock";
+        if (/지필|시험|중간고사|기말고사|고사기간/.test(name)) return "exam";
+        return "school";
+      }
+      function collect() {
+        const notes = data.notes.map((t, i) => ({
+          day: t.due,
+          name: t.name,
+          kind: "workDue",
+          done: t.done,
+          action: () => edit(i),
+        }));
+        const personal = (data.calendar || []).map((t, i) => ({
+          ...t,
+          kind: "personal",
+          action: () => editPersonal(i),
+        }));
+        return [...notes, ...schoolEvents, ...personal]
+          .filter((e) => e.day?.startsWith(monthId()))
+          .sort((a, b) => a.day.localeCompare(b.day));
+      }
+      function paintCalendar() {
+        const all = collect(),
+          grid = $("dates"),
+          year = month.getUTCFullYear(),
+          m = month.getUTCMonth(),
+          last = new Date(Date.UTC(year, m + 1, 0)).getUTCDate();
+        $("month").textContent = year + "년 " + (m + 1) + "월";
+        grid.replaceChildren();
+        for (let i = 1; i <= last; i++) {
+          const key = monthId() + "-" + String(i).padStart(2, "0");
+          const items = all.filter((e) => e.day === key);
+          const b = el(grid, "button", "", "dateCell");
+          if (i === 1) b.style.gridColumnStart = month.getUTCDay() + 1;
+          if (key === date) b.setAttribute("aria-current", "date");
+          b.setAttribute(
+            "aria-pressed",
+            String(key === selected && !wholeMonth),
+          );
+          const title = items
+            .map((e) => labels[e.kind] + " " + e.name + (e.done ? " 완료" : ""))
+            .join(", ");
+          b.setAttribute(
+            "aria-label",
+            key + (key === date ? " 오늘" : "") + " " + title,
+          );
+          b.title = title || "일정 없음";
+          el(b, "span", i);
+          const dots = el(b, "span", "", "dots");
+          for (const k of new Set(items.map((e) => e.kind)))
+            el(dots, "i", "", k);
+          b.onclick = () => {
+            selected = key;
+            wholeMonth = false;
+            paintCalendar();
+            grid.children[i - 1].focus({ preventScroll: true });
+          };
+        }
+        const events = $("agenda");
+        events.replaceChildren();
+        $("showAll").textContent = wholeMonth ? "선택한 날" : "월 전체";
+        $("selectedDay").textContent = wholeMonth
+          ? m + 1 + "월 일정"
+          : m +
+            1 +
+            "월 " +
+            Number(selected.slice(-2)) +
+            "일" +
+            (selected === date ? " · 오늘" : "");
+        const visible = all.filter((e) => wholeMonth || e.day === selected);
+        if (!visible.length) el(events, "p", "표시할 일정이 없어요.");
+        for (const e of visible) {
+          const row = el(events, "div", "", "entry");
+          if (wholeMonth) {
+            const jump = el(
+              row,
+              "button",
+              Number(e.day.slice(-2)) + "일",
+              "jump",
+            );
+            jump.onclick = () => {
+              selected = e.day;
+              wholeMonth = false;
+              paintCalendar();
+            };
+          }
+          const box = el(row, "div", "", "grow");
+          const tag = el(box, "span", "", "tag");
+          el(tag, "i", "", e.kind);
+          el(
+            tag,
+            "span",
+            labels[e.kind] +
+              (e.done ? " · 완료" : "") +
+              (e.time ? " · " + e.time : ""),
+          );
+          el(box, e.done ? "s" : "b", e.name);
+          if (e.note) el(box, "p", e.note);
+          if (e.action) el(row, "button", "편집", "soft").onclick = e.action;
+        }
+      }
+      function editPersonal(index = -1) {
+        const item = data.calendar?.[index] || {};
+        openBox(
+          index < 0 ? "개인 일정 추가" : "개인 일정 편집",
+          `
+ <label>일정 이름<input id="eventName" required maxlength="80" placeholder="예시 · 도서관 책 반납"></label>
+ <label>날짜 <input id="eventDate" type="date" required min="1900-01-01" max="9999-12-31"></label>
+ <label>시간 (선택)<input id="eventTime" type="time"></label>
+ <label>메모 (선택)<textarea id="eventNote" rows="3" maxlength="1000"></textarea></label>
+ <p>현재 ${session ? "로그인 계정" : "일반 모드"}에 저장됩니다.</p>
+ <button>저장</button> `,
+          () => {
+            const value = {
+              name: $("eventName").value.trim(),
+              day: $("eventDate").value,
+              time: $("eventTime").value,
+              note: $("eventNote").value.trim(),
+            };
+            if (!value.name) {
+              $("eventName").focus();
+              return;
+            }
+            data.calendar ??= [];
+            if (index < 0) data.calendar.push(value);
+            else data.calendar[index] = value;
+            goDay(value.day);
+            save();
+            modal.close();
+          },
+        );
+        $("eventName").value = item.name || "";
+        $("eventDate").value = item.day || selected;
+        $("eventTime").value = item.time || "";
+        $("eventNote").value = item.note || "";
+        if (index >= 0) {
+          const b = el(f, "button", "삭제", "soft");
+          b.type = "button";
+          b.onclick = () => {
+            if (confirm("이 일정을 삭제할까요?")) {
+              data.calendar.splice(index, 1);
+              save();
+              modal.close();
+            }
+          };
+        }
+      }
+      function goDay(day) {
+        const changed = monthId() !== day.slice(0, 7);
+        selected = day;
+        wholeMonth = false;
+        if (changed) {
+          month = new Date(day.slice(0, 7) + "-01");
+          loadSchool();
+        } else paintCalendar();
+      }
+      function move(n) {
+        const next = new Date(month);
+        next.setUTCMonth(next.getUTCMonth() + n);
+        if (next.getUTCFullYear() < 1900 || next.getUTCFullYear() > 9999)
+          return;
+        const key = next.toISOString().slice(0, 7);
+        goDay(key === date.slice(0, 7) ? date : key + "-01");
+      }
+      async function loadSchool() {
+        const seq = ++requestId,
+          box = $("schoolMsg"),
+          from = monthId().replace("-", "") + "01",
+          to = new Date(
+            Date.UTC(month.getUTCFullYear(), month.getUTCMonth() + 1, 0),
+          )
+            .toISOString()
+            .slice(0, 10)
+            .replaceAll("-", "");
+        schoolEvents = [];
+        box.textContent = "학교 일정 조회 중…";
+        paintCalendar();
+        try {
+          const seen = new Set();
+          let count = 0,
+            total = 0;
+          for (let page = 1; page <= 25; page++) {
+            const res = await fetch(
+              "https://open.neis.go.kr/hub/SchoolSchedule?Type=json&ATPT_OFCDC_SC_CODE=S10&SD_SCHUL_CODE=9010516&AA_FROM_YMD=" +
+                from +
+                "&AA_TO_YMD=" +
+                to +
+                "&pIndex=" +
+                page +
+                "&pSize=100",
+              { signal: AbortSignal.timeout(9000) },
+            );
+            const result = await res.json();
+            if (seq !== requestId) return;
+            if (result.RESULT?.CODE === "INFO-200") break;
+            const [head, body] = result.SchoolSchedule;
+            total = Number(head.head[0].list_total_count);
+            const prev = seen.size;
+            for (const row of body.row) {
+              const d = row.AA_YMD,
+                name = row.EVENT_NM,
+                uid = d + "|" + name;
+              if (!name || d < from || d > to || seen.has(uid)) continue;
+              seen.add(uid);
+              schoolEvents.push({
+                day: d.slice(0, 4) + "-" + d.slice(4, 6) + "-" + d.slice(6),
+                kind: eventType(name),
+                name,
+              });
+            }
+            count += body.row.length;
+            if (count >= total || seen.size === prev) break;
+          }
+          box.textContent =
+            count < total
+              ? "학교 일정 일부만 표시됩니다."
+              : schoolEvents.length
+                ? "나이스 학사일정 · 행사명 기준 자동 분류"
+                : "등록된 학교 일정이 없어요.";
+        } catch {
+          if (seq !== requestId) return;
+          box.textContent = schoolEvents.length
+            ? "학교 일정 일부만 불러왔어요. "
+            : "학교 일정을 불러오지 못했어요. ";
+          el(box, "button", "다시 시도", "soft").onclick = loadSchool;
+        }
+        paintCalendar();
+      }
+      $("prev").onclick = () => move(-1);
+      $("next").onclick = () => move(1);
+      $("goToday").onclick = () => goDay(date);
+      $("showAll").onclick = () => {
+        wholeMonth = !wholeMonth;
+        paintCalendar();
+      };
+      $("addEvent").onclick = () => editPersonal();
+      restoreLogin();
+      loadSchool();
+      async function fetchMeal() {
+        const box = $("meal"),
+          api = "mealServiceDietInfo",
+          d = $("day").value,
           stamp = Symbol();
         box.stamp = stamp;
         box.textContent = "조회 중…";
@@ -2435,36 +3181,21 @@
             "https://open.neis.go.kr/hub/" +
               api +
               "?Type=json&ATPT_OFCDC_SC_CODE=S10&SD_SCHUL_CODE=9010516&" +
-              (food
-                ? key + "=" + d.replaceAll("-", "")
-                : "AA_FROM_YMD=" +
-                  d.replace("-", "") +
-                  "01&AA_TO_YMD=" +
-                  new Date(
-                    Date.UTC(
-                      month.getUTCFullYear(),
-                      month.getUTCMonth() + 1,
-                      0,
-                    ),
-                  )
-                    .toISOString()
-                    .slice(0, 10)
-                    .replaceAll("-", "")),
+              "MLSV_YMD=" +
+              d.replaceAll("-", ""),
             { signal: AbortSignal.timeout(8000) },
           );
           let data = await response.json();
           if (box.stamp !== stamp) return;
           if (data.RESULT?.CODE === "INFO-200") {
-            box.textContent = food
-              ? "등록된 급식이 없어요."
-              : "등록된 일정이 없어요.";
+            box.textContent = "등록된 급식이 없어요.";
             return;
           }
           let rows = data[api][1].row;
           box.replaceChildren();
           for (let r of rows) {
             let item = el(box, "div", "", "item");
-            if (food) {
+            {
               const title = el(item, "div", "", "mealTitle");
               el(title, "b", r.MMEAL_SC_NM);
               el(title, "span", r.CAL_INFO || "");
@@ -2480,12 +3211,6 @@
                 );
                 if (allergy) el(cell, "span", " " + allergy[0].trim());
               }
-            } else {
-              const d = r.AA_YMD;
-              const stamp = el(item, "time", d.slice(4, 6) + "/" + d.slice(6));
-              stamp.dateTime =
-                d.slice(0, 4) + "-" + d.slice(4, 6) + "-" + d.slice(6);
-              el(item, "b", r.EVENT_NM);
             }
           }
           if (rows.length < data[api][0].head[0].list_total_count)
@@ -2497,23 +3222,13 @@
         } catch {
           if (box.stamp === stamp) {
             box.textContent = "조회할 수 없어요. ";
-            el(box, "button", "다시 시도", "soft").onclick = () =>
-              fetchSchool(food);
+            el(box, "button", "다시 시도", "soft").onclick = () => fetchMeal();
           }
         }
       }
       $("day").value = date;
-      $("day").onchange = () => fetchSchool(true);
-      fetchSchool(true);
-      function move(n) {
-        month.setUTCMonth(month.getUTCMonth() + n);
-        $("month").textContent = month.toISOString().slice(0, 7);
-        fetchSchool(false);
-      }
-      $("prev").onclick = () => move(-1);
-      $("next").onclick = () => move(1);
-      move(0);
-
+      $("day").onchange = () => fetchMeal();
+      fetchMeal();
       // 학급 표시와 하단 메뉴
       $("room").onclick = () => {
         openBox(
