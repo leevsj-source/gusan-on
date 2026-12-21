@@ -3106,30 +3106,29 @@
         paintCalendar();
         try {
           const seen = new Set();
-          let count = 0,
-            total = 0;
-          for (let page = 1; page <= 25; page++) {
+          let start = from,
+            partial = false;
+          for (let page = 1; page <= 32; page++) {
             const res = await fetch(
               "https://open.neis.go.kr/hub/SchoolSchedule?Type=json&ATPT_OFCDC_SC_CODE=S10&SD_SCHUL_CODE=9010516&AA_FROM_YMD=" +
-                from +
+                start +
                 "&AA_TO_YMD=" +
                 to +
-                "&pIndex=" +
-                page +
-                "&pSize=100",
+                "&pIndex=1&pSize=100",
               { signal: AbortSignal.timeout(9000) },
             );
             const result = await res.json();
             if (seq !== requestId) return;
             if (result.RESULT?.CODE === "INFO-200") break;
             const [head, body] = result.SchoolSchedule;
-            total = Number(head.head[0].list_total_count);
-            const prev = seen.size;
+            const total = Number(head.head[0].list_total_count);
+            let last = start;
             for (const row of body.row) {
               const d = row.AA_YMD,
                 name = row.EVENT_NM,
                 uid = d + "|" + name;
-              if (!name || d < from || d > to || seen.has(uid)) continue;
+              if (d > last && d <= to) last = d;
+              if (!name || d < start || d > to || seen.has(uid)) continue;
               seen.add(uid);
               schoolEvents.push({
                 day: d.slice(0, 4) + "-" + d.slice(4, 6) + "-" + d.slice(6),
@@ -3137,15 +3136,20 @@
                 name,
               });
             }
-            count += body.row.length;
-            if (count >= total || seen.size === prev) break;
+            if (body.row.length >= total) break;
+            // 나이스가 첫 5건만 반환할 때 마지막 날짜를 포함해 다시 조회한다.
+            paintCalendar();
+            if (last === start) {
+              partial = true;
+              if (start === to) break;
+              start = String(Number(start) + 1);
+            } else start = last;
           }
-          box.textContent =
-            count < total
-              ? "학교 일정 일부만 표시됩니다."
-              : schoolEvents.length
-                ? "나이스 학사일정 · 행사명 기준 자동 분류"
-                : "등록된 학교 일정이 없어요.";
+          box.textContent = partial
+            ? "학교 일정 일부만 표시됩니다."
+            : schoolEvents.length
+              ? "나이스 학사일정 · 행사명 기준 자동 분류"
+              : "등록된 학교 일정이 없어요.";
         } catch {
           if (seq !== requestId) return;
           box.textContent = schoolEvents.length
