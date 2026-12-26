@@ -1373,6 +1373,111 @@
           border-top: 1px solid var(--line);
         }
       }
+
+      #journey {
+        display: grid;
+        gap: 22px;
+        align-items: center;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 19px;
+        margin-top: 15px;
+        padding: 19px 24px;
+      }
+      #journey small {
+        background: transparent;
+        padding: 0;
+        font-weight: 500;
+        color: var(--sub);
+        display: block;
+        font-size: 13px;
+        line-height: 1.55;
+      }
+      #journey strong {
+        font-size: 19px;
+        color: var(--link);
+        display: block;
+        margin: 3px 0;
+      }
+      #journey .track {
+        border-left: 1px solid var(--line);
+        padding-left: 22px;
+      }
+      #journey .track b {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 15px;
+      }
+      #journey em {
+        font-style: normal;
+        color: var(--link);
+      }
+      #rail {
+        height: 9px;
+        margin: 9px 0;
+        background: var(--line);
+        border-radius: 8px;
+        overflow: hidden;
+        position: relative;
+      }
+      #rail:after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(
+          to right,
+          transparent 33%,
+          var(--panel) 33% 33.6%,
+          transparent 33.6% 66.4%,
+          var(--panel) 66.4% 67%,
+          transparent 67%
+        );
+      }
+      #fill {
+        height: 100%;
+        background: linear-gradient(90deg, #2468ff, #14bbaf);
+        border-radius: 8px;
+      }
+      #feedback {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        background: var(--panel);
+        padding: 18px 22px;
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        scroll-margin-top: 90px;
+      }
+      #feedback p {
+        margin: 4px 0 0;
+        color: var(--sub);
+        font-size: 14px;
+      }
+      #feedback button {
+        flex-shrink: 0;
+      }
+      @media (max-width: 720px) {
+        #journey {
+          padding: 16px;
+          grid-template-columns: 1fr auto;
+          gap: 14px;
+        }
+        #journey .track {
+          grid-row: 2;
+          grid-column: 1/-1;
+          padding: 0;
+          border: none;
+        }
+        #feedback {
+          padding: 16px;
+        }
+        #feedback p {
+          font-size: 13px;
+        }
+      }
     </style>
   </head>
   <body id="home">
@@ -1428,6 +1533,18 @@
           <span id="today"></span>
         </div>
       </aside>
+      <div id="journey">
+        <div>
+          <small id="testLabel">수능 D-day</small><strong id="dday"></strong
+          ><small id="testDate"></small>
+        </div>
+        <div class="track">
+          <b>고등학교 3년 <em id="pct"></em></b>
+          <div id="rail"><div id="fill"></div></div>
+          <small id="spanInfo"></small>
+        </div>
+        <button id="classPick" class="soft">학급 설정</button>
+      </div>
       <section class="board" aria-label="학교생활">
         <article id="work">
           <div class="row">
@@ -1532,6 +1649,13 @@
           </div>
         </article>
       </section>
+      <div id="feedback">
+        <div>
+          <b>구산온 건의함</b>
+          <p>불편한 점이나 필요한 기능을 알려 주세요.</p>
+        </div>
+        <button id="suggest">건의하기</button>
+      </div>
       <footer>
         기기 간 자동 동기화는 지원하지 않아요. 내 계정에서 백업할 수 있어요. ·
         <a href="https://gusan-h.gne.go.kr/" target="_blank" rel="noopener"
@@ -2074,6 +2198,7 @@
         };
       };
       function render() {
+        updateJourney();
         paintCalendar();
         $("account").textContent = session ? "내 계정" : "로그인";
         $("room").textContent = data.room || "학급 설정";
@@ -3244,6 +3369,7 @@
             "</label><button>저장</button>",
           () => {
             const [year, room] = f.querySelectorAll("input");
+            data.entry = schoolYear(kday()) - Number(year.value) + 1;
             data.room = year.value + "학년 " + room.value + "반";
             save();
             modal.close();
@@ -3254,6 +3380,128 @@
             (e, i) => (e.value = data.room.match(/[0-9]+/g)[i]),
           );
       };
+      function kday() {
+        return new Date(Date.now() + 32400000).toISOString().slice(0, 10);
+      }
+      function schoolYear(d) {
+        return +d.slice(0, 4) - (d.slice(5, 7) < "03" ? 1 : 0);
+      }
+      function updateJourney() {
+        const now = kday(),
+          grade = Number(data.room?.match(/^([123])학년/)?.[1]);
+        const entry = data.entry || schoolYear(now) - grade + 1;
+        const start = Date.UTC(entry, 2, 1),
+          end = Date.UTC(entry + 3, 2, 1);
+        const value = grade
+          ? Math.max(
+              0,
+              Math.min(100, ((Date.parse(now) - start) / (end - start)) * 100),
+            )
+          : 0;
+        $("pct").textContent = grade ? value.toFixed(1) + "%" : "";
+        $("fill").style.width = value + "%";
+        $("spanInfo").textContent = grade
+          ? entry +
+            ". 3. 1. ~ " +
+            (entry + 3) +
+            ". 2. " +
+            new Date(end - 86400000).getUTCDate() +
+            ". · 방학 포함"
+          : "학급을 설정하면 3년 진행률이 표시돼요.";
+        const exam = entry + 2;
+        const day = {
+          2026: "2026-11-19",
+          2027: "2027-11-18",
+          2028: "2028-11-16",
+        }[exam];
+        const left = (Date.parse(day) - Date.parse(now)) / 86400000;
+        $("testLabel").textContent = grade
+          ? exam + 1 + "학년도 수능"
+          : "수능 D-day";
+        $("testDate").textContent =
+          grade && day ? day.replaceAll("-", ". ") + ". (목)" : "";
+        $("dday").textContent = !grade
+          ? "내 수능일까지"
+          : !day
+            ? "시험일 확인 전"
+            : left < 0
+              ? "수고했어요!"
+              : left === 0
+                ? "D-DAY"
+                : "D-" + left;
+        $("classPick").textContent = grade ? "학급 변경" : "학급 설정";
+      }
+      $("classPick").onclick = () => $("room").click();
+      function refreshJourney() {
+        updateJourney();
+        setTimeout(
+          refreshJourney,
+          86400000 - ((Date.now() + 32400000) % 86400000) + 100,
+        );
+      }
+      refreshJourney();
+      document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) updateJourney();
+      });
+      $("suggest").onclick = () => {
+        let last = "",
+          id = "";
+        openBox(
+          "구산온 건의함",
+          `<p>이름과 학급은 보내지 않아요. 건의는 제작자만 확인할 수 있어요.</p>
+ <label>분류<select id="category"><option>기능 제안</option><option>오류 신고</option><option>디자인 개선</option><option>기타</option></select></label>
+ <label>건의 내용<textarea id="idea" rows="5" maxlength="500" required placeholder="예시) 급식표에서 일주일 메뉴를 보고 싶어요."></textarea></label>
+ <p>이름, 연락처, 비밀번호 등 개인정보는 적지 마세요.</p><p id="sendState" role="status">0 / 500</p><button id="sendIdea">제출하기</button>`,
+          async () => {
+            const btn = $("sendIdea"),
+              state = $("sendState"),
+              input = $("idea"),
+              sel = $("category");
+            if (!btn || btn.disabled) return;
+            const category = sel.value,
+              message = input.value.trim();
+            if (!message) {
+              state.textContent = "내용을 입력해 주세요.";
+              input.focus();
+              return;
+            }
+            if (last !== category + message) {
+              id = crypto.randomUUID();
+              last = category + message;
+            }
+            btn.disabled = input.disabled = sel.disabled = true;
+            state.textContent = "건의를 보내고 있어요…";
+            try {
+              const r = await fetch(
+                "https://gusan-on-inbox.drawnbroom16.chatgpt.site/api/feedback",
+                {
+                  method: "POST",
+                  credentials: "omit",
+                  referrerPolicy: "no-referrer",
+                  body: JSON.stringify({ id, category, message }),
+                  signal: AbortSignal.timeout(18000),
+                },
+              );
+              if (r.status !== 201 || !(await r.json()).accepted) throw Error();
+              if (btn.isConnected && modal.open)
+                openBox(
+                  "건의 접수 완료",
+                  "<p>소중한 의견 고마워요. 구산온을 개선할 때 참고할게요.</p><button>확인</button>",
+                  () => modal.close(),
+                );
+            } catch {
+              btn.disabled = input.disabled = sel.disabled = false;
+              state.textContent =
+                "접수를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.";
+              btn.textContent = "다시 제출";
+            }
+          },
+        );
+        $("idea").oninput = () => {
+          $("sendState").textContent = $("idea").value.length + " / 500";
+        };
+      };
+
       function highlight() {
         for (const a of document.querySelectorAll(".tabs a")) {
           a.classList.toggle("active", a.hash === (location.hash || "#home"));
