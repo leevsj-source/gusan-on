@@ -1993,6 +1993,34 @@
       #form #keepInfo {
         font-size: 13px;
       }
+      #form:has(#enter) {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 10px;
+      }
+      #form:has(#enter) p {
+        margin: 0;
+      }
+      #form:has(#enter) .row {
+        flex-wrap: nowrap;
+        line-height: 1.55;
+        font-size: 14px;
+      }
+      #form:has(#enter) input[type="checkbox"] {
+        flex-shrink: 0;
+      }
+      #form #enter,
+      #form #switch,
+      #form #changePassword {
+        width: 100%;
+        min-height: 42px;
+      }
+      #form #changePassword {
+        margin-top: 12px;
+      }
+      #form #error:empty {
+        display: none;
+      }
     </style>
   </head>
   <body id="home">
@@ -2225,7 +2253,7 @@
         <button id="suggest">건의하기</button>
       </div>
       <footer>
-        기기 간 동기화는 내 계정에서 시작할 수 있어요. ·
+        로그인하면 연결된 기록이 자동으로 동기화돼요. ·
         <a href="https://gusan-h.gne.go.kr/" target="_blank" rel="noopener"
           >학교 홈페이지 ↗</a
         >
@@ -2354,7 +2382,19 @@
       function syncError(msg) {
         return Object.assign(Error(msg), { notice: msg });
       }
-      async function vault(access, action, record = {}, prev) {
+      async function vault(access, action, record = {}, prev, next) {
+        const alias =
+          record.id && ["create", "read"].includes(action)
+            ? Array.from(
+                new Uint8Array(
+                  await crypto.subtle.digest(
+                    "SHA-256",
+                    enc.encode("gusan.alias:" + record.id),
+                  ),
+                ),
+                (x) => x.toString(16).padStart(2, "0"),
+              ).join("")
+            : undefined;
         const { iv, cipher, salt } = record;
         if (cipher?.length > 360000)
           throw syncError(
@@ -2364,7 +2404,16 @@
           "https://gusan-on-inbox.drawnbroom16.chatgpt.site/api/sync",
           {
             method: "POST",
-            body: JSON.stringify({ action, access, iv, cipher, salt, prev }),
+            body: JSON.stringify({
+              action,
+              access,
+              iv,
+              cipher,
+              salt,
+              prev,
+              alias,
+              next,
+            }),
             credentials: "omit",
             referrerPolicy: "no-referrer",
             signal: AbortSignal.timeout(14000),
@@ -2377,12 +2426,15 @@
         if (res.status === 409)
           throw syncError(
             action === "create"
-              ? "이미 연결된 기록이 있거나 요청이 많아요. 기존 기록을 보호하기 위해 중단했어요. 동기화 로그인을 이용해 보세요."
+              ? "이미 사용 중인 아이디이거나 요청이 많아요. 기존 계정으로 로그인하거나 다른 아이디로 시도하세요."
               : "다른 기기에서 기록이 바뀌었어요. 백업을 저장한 뒤 새로고침하세요.",
           );
         if (res.status === 404)
-          throw syncError(
-            "동기화 기록을 찾지 못했어요. 별명과 비밀번호를 확인하거나 처음 가입한 기기에서 내 계정 → 동기화 시작을 눌러 주세요.",
+          throw Object.assign(
+            syncError(
+              "아이디 또는 비밀번호를 확인하세요. 기기 전용 계정이라면 처음 가입한 브라우저에서 먼저 로그인하세요.",
+            ),
+            { missing: true },
           );
         if (!res.ok)
           throw syncError(
@@ -2454,7 +2506,7 @@
         openBox(
           "동기화 시작",
           `<p>이 계정의 수행평가, 일정, 학급, 성적 기록을 암호화해 서버에 복사해요. 다른 기기에서 같은 별명과 비밀번호로 동기화 로그인할 수 있어요.</p>
- <p>이 브라우저의 원본은 별도로 남아요. 이후에는 동기화 로그인으로 접속하세요. 비밀번호를 잊으면 복구할 수 없어요.</p>
+ <p>이 브라우저의 원본은 별도로 남아요. 이후에는 다른 기기에서도 로그인만 하면 돼요. 비밀번호를 잊으면 복구할 수 없어요.</p>
  <label>현재 구산온 비밀번호<input required type="password" id="verify" autocomplete="current-password"></label>
  <label class="row"><input type="checkbox" required id="agree">암호화된 기록의 서버 저장에 동의해요.</label>
  <p id="linkMsg" role="alert"></p><button id="linkNow">동기화 시작</button>`,
@@ -2497,13 +2549,13 @@
               }
               session = next;
               try {
-                localStorage.setItem("gusan.preferSync", "yes");
+                localStorage.setItem("gusan.moved:" + account.id, account.salt);
               } catch {}
               checkLogin();
               render();
               openBox(
                 "동기화 연결 완료",
-                "<p>다른 기기에서 로그인 → 동기화 로그인을 선택하고 같은 별명과 비밀번호를 입력하세요. 기존 기기 기록은 연결 전 상태로 남아 있어요.</p><button>확인</button>",
+                "<p>다른 기기에서도 같은 아이디와 비밀번호로 로그인하세요. 기존 기기 기록은 연결 전 상태로 남아 있어요.</p><button>확인</button>",
                 () => modal.close(),
               );
             } catch (e) {
@@ -2676,7 +2728,7 @@
                 unpack(entry.cloud.body),
               ),
             );
-            const remote = await vault(access, "read");
+            const remote = await vault(access, "read", { id });
             last = JSON.stringify({ ...remote, id, version: 1 });
           } else last = localStorage.getItem(prefix + id);
           const record = JSON.parse(last);
@@ -2747,7 +2799,7 @@
           additionalData: enc.encode(prefix + id),
         };
       }
-      async function persist(account, snapshot) {
+      async function encodeAccount(account, snapshot) {
         const iv = random(12);
         const cipher = pack(
           new Uint8Array(
@@ -2765,6 +2817,10 @@
           iv,
           cipher,
         });
+        return next;
+      }
+      async function persist(account, snapshot) {
+        const next = await encodeAccount(account, snapshot);
         if (account.access) {
           const previous = account.unsent;
           account.unsent = next;
@@ -2848,25 +2904,75 @@
           e.returnValue = "";
         }
       });
-      function login(create = false, backup = null, cloud = false) {
+      function passwordForm(a) {
         openBox(
-          backup
-            ? "백업 복원"
-            : create
-              ? "기기 계정 만들기"
-              : cloud
-                ? "동기화 로그인"
-                : "로그인",
+          "비밀번호 변경",
+          `<p>변경 후 새 비밀번호로 다시 로그인하세요. 이전에 받은 백업 파일에는 이전 비밀번호가 필요해요.</p>
+ <label>현재 비밀번호<input type="password" autocomplete="current-password" id="oldPw" required></label>
+ <label>새 비밀번호<input type="password" autocomplete="new-password" minlength="8" maxlength="128" id="newPw" required></label>
+ <label>새 비밀번호 확인<input type="password" autocomplete="new-password" id="newAgain" required></label><p id="changeMsg" role="alert"></p><button id="changeNow">변경하고 로그아웃</button>`,
+          async () => {
+            const btn = $("changeNow"),
+              msg = $("changeMsg"),
+              pw = $("newPw").value,
+              old = $("oldPw").value;
+            if (btn.disabled) return;
+            if (pw !== $("newAgain").value || pw === old) {
+              msg.textContent =
+                "현재와 다른 새 비밀번호를 두 번 똑같이 입력하세요.";
+              return;
+            }
+            btn.disabled = true;
+            msg.textContent = "변경 중…";
+            try {
+              if ((await syncAccess(a.id, old)) !== a.access)
+                throw syncError("현재 비밀번호를 확인하세요.");
+              const salt = random(16),
+                key = await keyFor(pw, salt),
+                access = await syncAccess(a.id, pw);
+              const record = JSON.parse(
+                await encodeAccount(
+                  { id: a.id, key, salt },
+                  JSON.stringify(data),
+                ),
+              );
+              if (a !== session || !btn.isConnected || !modal.open) return;
+              await vault(
+                a.access,
+                "rotate",
+                record,
+                JSON.parse(a.last).iv,
+                access,
+              );
+              if (a !== session) return;
+              invalidate(a.token);
+              lock();
+              login();
+              $("nick").value = a.id;
+              $("accountInfo").textContent =
+                "변경했어요. 새 비밀번호로 로그인하세요.";
+            } catch (e) {
+              msg.textContent =
+                e.notice ||
+                "변경 결과를 확인할 수 없어요. 다시 로그인해 주세요.";
+              btn.disabled = false;
+            }
+          },
+        );
+      }
+
+      function login(create = false, backup = null) {
+        openBox(
+          backup ? "백업 복원" : create ? "회원가입" : "로그인",
           `
- ${create || backup ? "" : '<button type="button" class="soft" id="cloudMode">' + (cloud ? "이 기기에서만 로그인" : "동기화 로그인") + "</button>"}
  <p id="accountInfo"></p>
- <label>별명<input id="nick" maxlength="20" required autocomplete="username" placeholder="실명 대신 별명"></label>
+ <label>아이디<input id="nick" maxlength="20" required autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="기존 별명 또는 아이디"></label>
  <label>구산온 전용 비밀번호<input id="pw" type="password" required minlength="8" maxlength="128" autocomplete="${create ? "new-password" : "current-password"}" placeholder="8자 이상"></label>
- ${create ? '<label>비밀번호 확인<input id="repeat" type="password" required autocomplete="new-password"></label><p>학교 비밀번호는 쓰지 마세요. 비밀번호 분실 시 복구할 수 없어요.</p><label class="row"><input type="checkbox" id="bring">현재 일반 모드의 내 기록을 계정으로 이동</label>' : ""}
+ ${create ? '<label>비밀번호 확인<input id="repeat" type="password" required autocomplete="new-password"></label><p>학교 비밀번호는 쓰지 마세요. 비밀번호 분실 시 복구할 수 없어요.</p><label class="row"><input type="checkbox" id="bring">일반 모드 기록도 함께 옮기기</label><label class="row"><input id="agree" type="checkbox" required>학급, 메모, 일정, 성적을 암호화해 서버에 저장하고 기기 간 동기화하는 데 동의해요.</label>' : ""}
  <label style="display:flex;align-items:center;gap:8px;font-weight:650"><input type="checkbox" id="remember" autocomplete="off" aria-describedby="keepInfo">브라우저를 닫아도 30일간 로그인 유지</label>
  <p id="keepInfo">선택하지 않으면 이 탭에서만 유지돼요. 다른 사람이 기록을 볼 수 있으니 공용 기기에서는 체크하지 마세요.</p>
- <p id="error" role="alert"></p><button id="enter"> ${create ? "계정 만들기" : backup ? "복원하고 로그인" : cloud ? "동기화 로그인" : "이 기기에서 로그인"}</button>
- <button class="soft" type="button" id="switch">${create || backup || cloud ? "로그인으로" : "기기 계정 만들기"}</button>
+ <p id="error" role="alert"></p><button id="enter">${create ? "회원가입" : backup ? "복원하고 로그인" : "로그인"}</button>
+ <button class="soft" type="button" id="switch">${create || backup ? "로그인으로" : "회원가입"}</button>
  ${create || backup ? "" : '<label class="file">암호화 백업 불러오기<input type="file" accept=".json" id="restore"></label>'}`,
           async () => {
             const id = $("nick").value.trim().normalize("NFC"),
@@ -2876,7 +2982,7 @@
             const button = $("enter"),
               error = $("error");
             if (!id || id === "guest-data") {
-              error.textContent = "다른 별명을 입력하세요.";
+              error.textContent = "다른 아이디를 입력하세요.";
               return;
             }
             if (create && pw !== $("repeat").value) {
@@ -2886,27 +2992,37 @@
             button.disabled = true;
             error.textContent = "확인 중…";
             try {
-              const access = cloud ? await syncAccess(id, pw) : null;
-              const last = cloud
-                ? JSON.stringify({
-                    ...(await vault(access, "read")),
+              const local = localStorage.getItem(prefix + id);
+              if ((create || backup) && local)
+                throw syncError(
+                  "이 기기에 같은 아이디가 있어요. 기존 기록을 보호하기 위해 덮어쓰지 않아요. 로그인해 주세요.",
+                );
+              let access = backup ? null : await syncAccess(id, pw);
+              let record = backup,
+                last = null,
+                localOnly = false;
+              if (create) record = { salt: random(16) };
+              else if (!backup) {
+                try {
+                  record = {
+                    ...(await vault(access, "read", { id })),
                     version: 1,
                     id,
-                  })
-                : localStorage.getItem(prefix + id);
-              if (!last && !create && !backup)
-                throw syncError(
-                  "이 브라우저에는 해당 별명이 없어요. 다른 기기에서 연결한 계정이면 동기화 로그인을 선택하세요. 별명의 띄어쓰기와 대소문자도 확인해 주세요.",
-                );
-              if ((create || backup) && last) {
-                error.textContent =
-                  "이미 있는 별명이에요. 기존 기록 보호를 위해 덮어쓰지 않아요.";
-                return;
+                  };
+                  last = JSON.stringify(record);
+                } catch (e) {
+                  if (
+                    !e.missing ||
+                    !local ||
+                    localStorage.getItem("gusan.moved:" + id) ===
+                      JSON.parse(local).salt
+                  )
+                    throw e;
+                  record = JSON.parse(local);
+                  last = local;
+                  localOnly = true;
+                }
               }
-              const record = create
-                ? { salt: random(16) }
-                : backup || JSON.parse(last);
-              if (!record) throw Error();
               const key = await keyFor(pw, record.salt);
               const account = { id, key, salt: record.salt, last, access };
               const next = create
@@ -2928,8 +3044,42 @@
                 !button.isConnected
               )
                 return;
-              if (create || backup)
-                await persist(account, JSON.stringify(next));
+              if (create) {
+                account.last = await encodeAccount(
+                  account,
+                  JSON.stringify(next),
+                );
+                if (!modal.open || !button.isConnected) return;
+                await vault(access, "create", JSON.parse(account.last));
+              } else if (backup) await persist(account, JSON.stringify(next));
+              else if (localOnly) {
+                account.access = null;
+                if (
+                  confirm(
+                    "이 브라우저에만 저장된 계정이에요. 기존 학급·메모·일정·성적을 암호화해 서버에 복사하고 다른 기기에서도 사용할까요? 취소하면 이 기기에서만 로그인해요.",
+                  )
+                ) {
+                  try {
+                    if (localStorage.getItem(prefix + id) !== last)
+                      throw syncError("기록이 바뀌었어요. 다시 로그인하세요.");
+                    await vault(access, "create", record);
+                    account.access = access;
+                  } catch (e) {
+                    alert(
+                      (e.notice || "연결 실패") +
+                        " 기존 기록은 이 기기에서만 열었어요.",
+                    );
+                  }
+                }
+              }
+              if (
+                account.access &&
+                local &&
+                record.salt === JSON.parse(local).salt
+              )
+                try {
+                  localStorage.setItem("gusan.moved:" + id, record.salt);
+                } catch {}
               if (bring) {
                 for (const k of [
                   "gusanOnDay1",
@@ -2951,12 +3101,6 @@
                 return;
               }
               session = account;
-              try {
-                localStorage.setItem(
-                  "gusan.preferSync",
-                  account.access ? "yes" : "no",
-                );
-              } catch {}
               data = next;
               failed = false;
               modal.close();
@@ -2976,14 +3120,8 @@
                   "브라우저가 사이트 데이터 저장을 차단하고 있어요.";
                 return;
               }
-              if (
-                !create &&
-                !backup &&
-                !cloud &&
-                err.name === "OperationError"
-              ) {
-                error.textContent =
-                  "이 기기에 있는 계정이에요. 비밀번호를 다시 확인해 주세요.";
+              if (!create && !backup && err.name === "OperationError") {
+                error.textContent = "아이디와 비밀번호를 다시 확인하세요.";
                 return;
               }
               error.textContent = create
@@ -2998,33 +3136,15 @@
           $("nick").value = backup.id;
           $("nick").readOnly = true;
         }
-        let count = 0;
-        try {
-          count = Object.keys(localStorage).filter(
-            (k) => k.startsWith(prefix) && k !== prefix + "guest-data",
-          ).length;
-        } catch {}
-        $("accountInfo").textContent = cloud
-          ? "동기화를 시작한 계정의 별명과 비밀번호를 입력하세요. 기존 기기 기록은 따로 유지돼요."
-          : backup
-            ? "백업을 만든 계정의 비밀번호를 입력하세요."
-            : create
-              ? "이 브라우저에 계정을 만들어요. 다른 기기에서도 쓰려면 가입 후 내 계정에서 동기화를 시작하세요."
-              : "이 브라우저의 기기 계정 " +
-                count +
-                "개 · 다른 기기에서는 처음 가입한 곳에서 동기화를 시작한 뒤 동기화 로그인하세요.";
-        if ($("cloudMode"))
-          $("cloudMode").onclick = () => {
-            const nick = $("nick").value,
-              keep = $("remember").checked;
-            login(false, null, !cloud);
-            $("nick").value = nick;
-            $("remember").checked = keep;
-          };
+        $("accountInfo").textContent = backup
+          ? "백업을 기기에 복원해요. 기존 서버 기록은 바뀌지 않아요."
+          : create
+            ? "가입하면 PC와 휴대폰에서 같은 기록을 볼 수 있어요."
+            : "기존 별명을 아이디로 사용하세요. 연결된 기록은 자동으로 동기화돼요.";
         $("switch").onclick = () => {
           const keep = $("remember").checked,
             nick = $("nick").value;
-          login(!create && !backup && !cloud);
+          login(!create && !backup);
           $("remember").checked = keep;
           $("nick").value = nick;
         };
@@ -3043,11 +3163,7 @@
       }
       $("account").onclick = async () => {
         if (!session) {
-          let prefer = false;
-          try {
-            prefer = localStorage.getItem("gusan.preferSync") === "yes";
-          } catch {}
-          login(false, null, prefer);
+          login();
           return;
         }
         await writing;
@@ -3085,6 +3201,11 @@
           else refreshCloud();
         };
         if (account.access) {
+          const change = el(f, "button", "비밀번호 변경", "soft");
+          change.type = "button";
+          change.id = "changePassword";
+          change.disabled = failed;
+          change.onclick = () => passwordForm(account);
           const del = el(f, "button", "서버 기록 삭제", "soft");
           del.id = "removeSync";
           del.type = "button";
